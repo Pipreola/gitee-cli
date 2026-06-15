@@ -1,11 +1,11 @@
 ---
 name: gitee-cli
-description: Usage manual for the gitee CLI commands covering authentication, repo management, PR/issue operations (list/view/create/checkout/edit), browse, direct API calls, and CI status. Covers parameters, runnable examples, authentication prerequisites, and common error handling. Invoke this skill when the user needs to interact with Gitee repositories, manage PRs/issues, open resources in browser, or make direct API calls.
+description: Usage manual for the gitee CLI commands documented in the project README. Covers authentication, repo view/clone, PR operations (list/view/create/checkout/edit/review), issue operations (list/view/edit), browse, direct API calls, and CI status. Includes parameters, runnable examples, authentication prerequisites, and common error handling. Invoke this skill when the user needs to interact with Gitee repositories using the documented commands.
 ---
 
 # gitee CLI Manual
 
-`gitee` is a command-line tool modeled after the `gh` / `glab` style, built on the [Gitee OpenAPI v5](https://gitee.com/api/v5/swagger). This document **reflects the merged code as the source of truth** and covers all available commands including P1 collaboration enhancements.
+`gitee` is a command-line tool modeled after the `gh` / `glab` style, built on the [Gitee OpenAPI v5](https://gitee.com/api/v5/swagger). This document **reflects the merged code as the source of truth** and covers the commands documented in the project README, including the P1 collaboration enhancements (pr edit, issue edit, browse, api).
 
 > The CLI emits its own user-facing messages (errors, success notices) in Chinese. Those literal strings are quoted verbatim below so that what you see in the terminal matches this manual exactly; English glosses are provided alongside.
 
