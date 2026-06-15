@@ -24,6 +24,7 @@ func newAPICmd() *cobra.Command {
 		inputData   string
 		inputFile   string
 		headers     []string
+		formFields  []string
 		queryParams []string
 		rawOutput   bool
 	)
@@ -65,6 +66,7 @@ path 参数是 API 路径，可以是完整 URL 或相对路径（相对于 /api
 				inputData:   inputData,
 				inputFile:   inputFile,
 				headers:     headers,
+				formFields:  formFields,
 				queryParams: queryParams,
 				rawOutput:   rawOutput,
 			}
@@ -79,8 +81,8 @@ path 参数是 API 路径，可以是完整 URL 或相对路径（相对于 /api
 	cmd.Flags().StringArrayVarP(&queryParams, "field", "F", nil, "添加查询参数 (格式: 'key=value')")
 	cmd.Flags().BoolVar(&rawOutput, "raw", false, "输出原始响应（不格式化 JSON）")
 
-	// 添加 -f 作为表单字段快捷方式（用于 POST/PUT 请求体）
-	cmd.Flags().StringArrayVarP(&headers, "form-field", "f", nil, "添加表单字段到请求体 (格式: 'key=value')")
+	// 添加 -f 作为表单字段快捷方式（用于 POST/PUT/PATCH 请求体）
+	cmd.Flags().StringArrayVarP(&formFields, "form-field", "f", nil, "添加表单字段到请求体 (格式: 'key=value')")
 
 	return cmd
 }
@@ -92,6 +94,7 @@ type apiOptions struct {
 	inputData   string
 	inputFile   string
 	headers     []string
+	formFields  []string
 	queryParams []string
 	rawOutput   bool
 }
@@ -173,6 +176,12 @@ func runAPI(ctx context.Context, opts apiOptions, env apiEnv) error {
 	if opts.inputData != "" && opts.inputFile != "" {
 		return fmt.Errorf("不能同时使用 --input 和 --input-file")
 	}
+	if opts.inputData != "" && len(opts.formFields) > 0 {
+		return fmt.Errorf("不能同时使用 --input 和 -f/--form-field")
+	}
+	if opts.inputFile != "" && len(opts.formFields) > 0 {
+		return fmt.Errorf("不能同时使用 --input-file 和 -f/--form-field")
+	}
 
 	if opts.inputFile != "" {
 		file, err := os.Open(opts.inputFile)
@@ -183,19 +192,18 @@ func runAPI(ctx context.Context, opts apiOptions, env apiEnv) error {
 		body = file
 	} else if opts.inputData != "" {
 		body = strings.NewReader(opts.inputData)
-	} else {
-		// 检查是否有 -f 表单字段
-		formFields := make(map[string]string)
-		for _, h := range opts.headers {
-			if strings.Contains(h, "=") && !strings.Contains(h, ":") {
-				parts := strings.SplitN(h, "=", 2)
-				if len(parts) == 2 {
-					formFields[parts[0]] = parts[1]
-				}
+	} else if len(opts.formFields) > 0 {
+		// 解析 -f 表单字段
+		formData := make(map[string]string)
+		for _, field := range opts.formFields {
+			parts := strings.SplitN(field, "=", 2)
+			if len(parts) != 2 {
+				return fmt.Errorf("无效的表单字段格式: %s (期望 'key=value')", field)
 			}
+			formData[parts[0]] = parts[1]
 		}
-		if len(formFields) > 0 && (method == "POST" || method == "PUT" || method == "PATCH") {
-			jsonData, err := json.Marshal(formFields)
+		if (method == "POST" || method == "PUT" || method == "PATCH") && len(formData) > 0 {
+			jsonData, err := json.Marshal(formData)
 			if err != nil {
 				return fmt.Errorf("编码表单字段失败: %w", err)
 			}
