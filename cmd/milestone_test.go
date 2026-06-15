@@ -165,7 +165,7 @@ func TestRunMilestoneCloseSuccess(t *testing.T) {
 		return &api.Milestone{Number: 3, Title: "v1.0", State: "closed"}, nil
 	}
 
-	if err := runMilestoneClose(context.Background(), 3, false, env); err != nil {
+	if err := runMilestoneClose(context.Background(), 3, "", false, env); err != nil {
 		t.Fatalf("runMilestoneClose 返回错误: %v", err)
 	}
 	if !gotGet {
@@ -185,7 +185,7 @@ func TestRunMilestoneCloseGetError(t *testing.T) {
 	env.getMilestone = func(ctx context.Context, host, token, owner, repo string, number int64) (*api.Milestone, error) {
 		return nil, errors.New("not found")
 	}
-	err := runMilestoneClose(context.Background(), 3, false, env)
+	err := runMilestoneClose(context.Background(), 3, "", false, env)
 	if err == nil || !strings.Contains(err.Error(), "获取里程碑失败") {
 		t.Errorf("期望获取失败错误，实际: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestRunMilestoneCloseUpdateError(t *testing.T) {
 	env.updateMilestone = func(ctx context.Context, host, token, owner, repo string, number int64, input *api.UpdateMilestoneInput) (*api.Milestone, error) {
 		return nil, errors.New("boom")
 	}
-	err := runMilestoneClose(context.Background(), 3, false, env)
+	err := runMilestoneClose(context.Background(), 3, "", false, env)
 	if err == nil || !strings.Contains(err.Error(), "关闭里程碑失败") {
 		t.Errorf("期望关闭失败错误，实际: %v", err)
 	}
@@ -213,5 +213,76 @@ func TestValidateDueOn(t *testing.T) {
 	}
 	if err := validateDueOn("2026-13-40"); err == nil {
 		t.Error("非法日期应报错")
+	}
+}
+
+// TestRunMilestoneCloseMissingDueOn 验证里程碑无 due_on 且未提供 --due-on 时，
+// 直接报错而不发送不完整的 PATCH 请求（修复评审 MAJOR 问题）。
+func TestRunMilestoneCloseMissingDueOn(t *testing.T) {
+	env, _ := newMilestoneTestEnv()
+	env.getMilestone = func(ctx context.Context, host, token, owner, repo string, number int64) (*api.Milestone, error) {
+		// 现有里程碑没有截止日期
+		return &api.Milestone{Number: 3, Title: "v1.0", DueOn: "", State: "active"}, nil
+	}
+	env.updateMilestone = func(ctx context.Context, host, token, owner, repo string, number int64, input *api.UpdateMilestoneInput) (*api.Milestone, error) {
+		t.Error("缺少 due_on 时不应发起 PATCH 请求")
+		return nil, nil
+	}
+
+	err := runMilestoneClose(context.Background(), 3, "", false, env)
+	if err == nil || !strings.Contains(err.Error(), "--due-on") {
+		t.Errorf("期望提示用 --due-on 补充截止日期的错误，实际: %v", err)
+	}
+}
+
+// TestRunMilestoneCloseDueOnFlag 验证里程碑无 due_on 时，用户通过 --due-on 补充后可成功关闭。
+func TestRunMilestoneCloseDueOnFlag(t *testing.T) {
+	env, out := newMilestoneTestEnv()
+	env.getMilestone = func(ctx context.Context, host, token, owner, repo string, number int64) (*api.Milestone, error) {
+		return &api.Milestone{Number: 3, Title: "v1.0", DueOn: "", State: "active"}, nil
+	}
+	env.updateMilestone = func(ctx context.Context, host, token, owner, repo string, number int64, input *api.UpdateMilestoneInput) (*api.Milestone, error) {
+		if input.DueOn == nil || *input.DueOn != "2026-12-31" {
+			t.Errorf("due_on 应使用用户提供的 2026-12-31, 实际: %+v", input.DueOn)
+		}
+		return &api.Milestone{Number: 3, Title: "v1.0", State: "closed"}, nil
+	}
+
+	if err := runMilestoneClose(context.Background(), 3, "2026-12-31", false, env); err != nil {
+		t.Fatalf("runMilestoneClose 返回错误: %v", err)
+	}
+	if !strings.Contains(out.String(), "已关闭") {
+		t.Errorf("输出应含关闭提示，实际: %s", out.String())
+	}
+}
+
+// TestRunMilestoneCloseDueOnFlagOverrides 验证用户提供的 --due-on 优先于里程碑现有值。
+func TestRunMilestoneCloseDueOnFlagOverrides(t *testing.T) {
+	env, _ := newMilestoneTestEnv()
+	env.getMilestone = func(ctx context.Context, host, token, owner, repo string, number int64) (*api.Milestone, error) {
+		return &api.Milestone{Number: 3, Title: "v1.0", DueOn: "2026-09-30", State: "active"}, nil
+	}
+	env.updateMilestone = func(ctx context.Context, host, token, owner, repo string, number int64, input *api.UpdateMilestoneInput) (*api.Milestone, error) {
+		if input.DueOn == nil || *input.DueOn != "2027-01-01" {
+			t.Errorf("--due-on 应覆盖现有值，期望 2027-01-01, 实际: %+v", input.DueOn)
+		}
+		return &api.Milestone{Number: 3, Title: "v1.0", State: "closed"}, nil
+	}
+
+	if err := runMilestoneClose(context.Background(), 3, "2027-01-01", false, env); err != nil {
+		t.Fatalf("runMilestoneClose 返回错误: %v", err)
+	}
+}
+
+// TestRunMilestoneCloseInvalidDueOnFlag 验证 --due-on 格式非法时提前报错。
+func TestRunMilestoneCloseInvalidDueOnFlag(t *testing.T) {
+	env, _ := newMilestoneTestEnv()
+	env.getMilestone = func(ctx context.Context, host, token, owner, repo string, number int64) (*api.Milestone, error) {
+		t.Error("--due-on 格式非法时不应发起 GET 请求")
+		return nil, nil
+	}
+	err := runMilestoneClose(context.Background(), 3, "2026/12/31", false, env)
+	if err == nil || !strings.Contains(err.Error(), "YYYY-MM-DD") {
+		t.Errorf("期望日期格式错误，实际: %v", err)
 	}
 }

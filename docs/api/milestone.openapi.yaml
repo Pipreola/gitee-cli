@@ -12,6 +12,8 @@ info:
     说明：Gitee 平台对里程碑的"关闭"通过 PATCH 更新 `state=closed` 实现，
     `gitee milestone close` 会先 GET 现有里程碑回填 `title` / `due_on`
     （两者在 PATCH 中为必填），再连同 `state=closed` 一起提交。
+    若里程碑原本没有 `due_on`，须通过 `gitee milestone close --due-on YYYY-MM-DD`
+    显式提供，否则命令会直接报错而不发送不完整的 PATCH 请求。
   version: 1.0.0
   contact:
     name: Gitee API

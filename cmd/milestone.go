@@ -307,25 +307,35 @@ func validateDueOn(s string) error {
 // newMilestoneCloseCmd 创建 milestone close 子命令。
 func newMilestoneCloseCmd() *cobra.Command {
 	var jsonOut bool
+	var dueOn string
 
 	cmd := &cobra.Command{
 		Use:   "close <number>",
 		Short: "关闭里程碑",
 		Long: `关闭指定编号的里程碑（将状态置为 closed）。
 
+注意：Gitee 的更新里程碑接口要求 title 与 due_on 必填，因此关闭前会先获取
+现有里程碑回填这两个字段。如果该里程碑从未设置截止日期（due_on 为空），
+则必须通过 --due-on 显式提供一个截止日期（格式 YYYY-MM-DD），否则命令会报错
+而非把不完整的请求发送给服务端。
+
 操作后会回显里程碑的新状态。`,
 		Example: `  # 关闭里程碑 #3
-  gitee milestone close 3`,
+  gitee milestone close 3
+
+  # 关闭无截止日期的里程碑时补充 due_on
+  gitee milestone close 3 --due-on 2026-09-30`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			number, err := strconv.ParseInt(strings.TrimSpace(args[0]), 10, 64)
 			if err != nil || number <= 0 {
 				return fmt.Errorf("无效的里程碑编号 %q，必须是正整数", args[0])
 			}
-			return runMilestoneClose(context.Background(), number, jsonOut, defaultMilestoneEnv())
+			return runMilestoneClose(context.Background(), number, dueOn, jsonOut, defaultMilestoneEnv())
 		},
 	}
 
+	cmd.Flags().StringVarP(&dueOn, "due-on", "d", "", "截止日期，格式 YYYY-MM-DD（仅在里程碑原本没有截止日期时需要）")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "输出 JSON 格式")
 	return cmd
 }
@@ -333,9 +343,21 @@ func newMilestoneCloseCmd() *cobra.Command {
 // runMilestoneClose 执行 milestone close 的核心流程：将状态更新为 closed。
 //
 // 注意：Gitee 的 PATCH milestone 接口要求 title 与 due_on 必填，因此这里先
-// GET 现有里程碑回填这两个字段，再连同 state=closed 一起提交，避免服务端
-// 因缺失必填字段而拒绝请求。
-func runMilestoneClose(ctx context.Context, number int64, jsonOut bool, env milestoneEnv) error {
+// GET 现有里程碑回填这两个字段，再连同 state=closed 一起提交。
+//
+// 截止日期处理策略（修复评审 MAJOR 问题）：
+//   - 若用户通过 --due-on 显式提供，则校验格式后优先使用；
+//   - 否则回填里程碑现有的 due_on；
+//   - 若两者都没有（里程碑从未设置截止日期），直接返回清晰错误，提示用户用
+//     --due-on 补充，而不是把缺失必填字段的不完整请求发送给服务端。
+func runMilestoneClose(ctx context.Context, number int64, dueOn string, jsonOut bool, env milestoneEnv) error {
+	// 提前校验用户提供的 due_on 格式，避免无意义的网络请求。
+	if dueOn != "" {
+		if err := validateDueOn(dueOn); err != nil {
+			return err
+		}
+	}
+
 	cfg, owner, repo, err := loadAuthAndRepo(env.loadConfig, env.git)
 	if err != nil {
 		return err
@@ -347,14 +369,21 @@ func runMilestoneClose(ctx context.Context, number int64, jsonOut bool, env mile
 		return fmt.Errorf("获取里程碑失败: %w", err)
 	}
 
-	// 2. 提交 state=closed，并以现有值回填必填字段。
+	// 2. 确定最终 due_on：用户显式值优先，其次回填现有值。
+	effectiveDueOn := dueOn
+	if effectiveDueOn == "" {
+		effectiveDueOn = cur.DueOn
+	}
+	if effectiveDueOn == "" {
+		return fmt.Errorf("里程碑 #%d 没有截止日期，关闭操作要求 due_on 必填；请通过 --due-on YYYY-MM-DD 补充", number)
+	}
+
+	// 3. 提交 state=closed，并以确定后的值回填必填字段。
 	state := "closed"
 	input := &api.UpdateMilestoneInput{
 		State: &state,
 		Title: &cur.Title,
-	}
-	if cur.DueOn != "" {
-		input.DueOn = &cur.DueOn
+		DueOn: &effectiveDueOn,
 	}
 
 	m, err := env.updateMilestone(ctx, cfg.Host, cfg.Token, owner, repo, number, input)

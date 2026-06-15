@@ -294,6 +294,8 @@ gitee milestone create "v1.0" --due-on 2026-09-30 --description "First release"
 
 # Close a milestone
 gitee milestone close 3
+# If the milestone has no due date, Gitee requires one to update it — supply it:
+gitee milestone close 3 --due-on 2026-09-30
 ```
 
 Run `gitee <command> --help` for the full flag list of any command.
