@@ -188,6 +188,7 @@ type PullRequest struct {
 	Head      Branch `json:"head"`
 	Base      Branch `json:"base"`
 	Mergeable bool   `json:"mergeable"`
+	Draft     bool   `json:"draft"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
 	MergedAt  string `json:"merged_at,omitempty"`
@@ -678,6 +679,9 @@ type Issue struct {
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
 	ClosedAt  string `json:"closed_at,omitempty"`
+	// Repository 是关联的仓库信息。Issue 列表接口通常不返回该字段，
+	// 但搜索接口（GET /search/issues）会返回，用于跨仓库展示来源。
+	Repository *Repository `json:"repository,omitempty"`
 }
 
 // ListIssuesInput 是查询 Issue 列表的输入参数。

@@ -1,0 +1,160 @@
+openapi: 3.0.0
+info:
+  title: Gitee Pull Request Draft API
+  description: |
+    Gitee 草稿 PR 转换接口文档，供 `gitee pr ready` 命令使用。
+    Gitee OpenAPI v5 没有专用的「草稿转正式」端点，而是通过
+    PATCH /repos/{owner}/{repo}/pulls/{number} 的 `draft` 表单字段实现：
+    draft=false 转为正式 PR，draft=true 转回草稿。
+  version: 1.0.0
+  contact:
+    name: Gitee API
+    url: https://gitee.com/api/v5/swagger
+
+servers:
+  - url: https://gitee.com/api/v5
+    description: Gitee OpenAPI v5
+
+paths:
+  /repos/{owner}/{repo}/pulls/{number}:
+    patch:
+      summary: 设置 Pull Request 草稿状态
+      description: |
+        通过 `draft` 字段设置 PR 的草稿状态，供 `gitee pr ready` 使用。
+        命令仅允许操作 open 状态的 PR；当 PR 当前草稿状态已等于目标值时为幂等操作，
+        不会发起请求。`gitee pr ready <number>` 等价于 draft=false；
+        `gitee pr ready <number> --undo` 等价于 draft=true。
+      operationId: setPullRequestDraft
+      tags:
+        - Pull Request
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属空间地址（path）
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径（path）
+          schema:
+            type: string
+          example: "repo"
+        - name: number
+          in: path
+          required: true
+          description: Pull Request 编号
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          example: 123
+        - name: access_token
+          in: query
+          required: true
+          description: 用户授权码
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - draft
+              properties:
+                draft:
+                  type: boolean
+                  description: 是否设置为草稿。false 表示转为正式 PR；true 表示转回草稿。
+                  example: false
+      responses:
+        '200':
+          description: 更新成功，返回 PR 最新信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullRequest'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "参数错误"
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "401 Unauthorized"
+        '403':
+          description: 权限不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "您没有权限更新此 PR"
+        '404':
+          description: 仓库或 PR 不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "Not Found"
+
+components:
+  securitySchemes:
+    access_token:
+      type: apiKey
+      in: query
+      name: access_token
+      description: Gitee 私人令牌（personal access token），通过 query 参数传递
+
+  schemas:
+    PullRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        state:
+          type: string
+          example: "open"
+        title:
+          type: string
+        body:
+          type: string
+        draft:
+          type: boolean
+          description: 是否为草稿 PR
+        mergeable:
+          type: boolean
+        html_url:
+          type: string
+          example: "https://gitee.com/owner/repo/pulls/123"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          description: 错误信息

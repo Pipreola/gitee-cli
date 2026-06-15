@@ -34,6 +34,7 @@ The first release covers the following commands:
 | `gitee pr checkout` | Check out a PR into a local branch |
 | `gitee pr edit` | Edit a PR's title / body / labels / assignees / milestone |
 | `gitee pr review` | Review a PR (`--approve` to approve / `--comment` to comment) |
+| `gitee pr ready` | Mark a draft PR as ready for review (`--undo` to revert to draft) |
 | `gitee issue list` | List issues with filters |
 | `gitee issue view` | View issue details |
 | `gitee issue edit` | Edit an issue's title / body / labels / assignee / milestone |
@@ -41,6 +42,7 @@ The first release covers the following commands:
 | `gitee release view` | View release details (by ID / tag / `latest`) |
 | `gitee release create` | Create a release from a tag (with `--notes-file` and `--prerelease`) |
 | `gitee release delete` | Delete a release (by ID / tag / `latest`; interactive confirm) |
+| `gitee search` | Search repositories / issues / users across Gitee |
 | `gitee ci status` | View CI/CD build status for the repository |
 | `gitee browse` | Open the repo / PR / Issue / commit in a browser |
 | `gitee api` | Make authenticated Gitee API calls (like `gh api`) |
@@ -197,7 +199,31 @@ gitee pr review 123 --approve                                          # approve
 gitee pr review 123 --approve --body "LGTM, looks clean"               # approve with a comment
 gitee pr review 123 --approve --force                                  # force-approve (bypass branch protection rules)
 gitee pr review 123 --comment --body "Line 10: please add bounds check" # comment-only review
+
+# Mark a draft PR as ready for review (or revert back to draft)
+gitee pr ready 123          # draft -> ready
+gitee pr ready 123 --undo   # ready -> draft
 ```
+
+### Search
+
+```bash
+# Search repositories (filter by owner / language / sort by stars)
+gitee search repos kubernetes
+gitee search repos cli --owner oschina --language Go --sort stars_count
+
+# Search issues (full-site or within a repo)
+gitee search issues "memory leak"
+gitee search issues bug --repo oschina/git-osc --state closed --label bug
+
+# Search users
+gitee search users zhang
+
+# Any search supports --json for scripting
+gitee search repos cli --limit 50 --json
+```
+
+> Note: Gitee OpenAPI v5 only supports repository / issue / user search — there is no code-content search endpoint.
 
 ### Issues
 
