@@ -13,8 +13,9 @@
 - ✅ PR 创建 / 列表 / 详情 / 检出（已完成）
 - ✅ Issue 列表 / 详情（已完成）
 - ✅ CI 状态查询（已完成）
+- ✅ P1 — PR / Issue 编辑、浏览器打开、API 直调（已完成）
 
-当前版本提供项目骨架、配置管理、API 客户端封装、完整认证，以及 PR / Issue / Repo / CI 能力。
+当前版本提供项目骨架、配置管理、API 客户端封装、完整认证，以及 PR / Issue / Repo / CI / Browse / API 能力。
 
 ## 功能特性
 
@@ -37,6 +38,8 @@
 | `gitee issue view` | 查看 Issue 详情 |
 | `gitee issue edit` | 编辑 Issue 标题/正文/标签/指派人/里程碑 |
 | `gitee ci status` | 查看仓库的 CI/CD 构建状态 |
+| `gitee browse` | 在浏览器中打开仓库/PR/Issue/Commit 页面 |
+| `gitee api` | 通用 Gitee API 直调（类似 `gh api`） |
 
 输出风格与 `gh` / `glab` 一致，多数查询命令支持 `--json` 便于脚本处理。
 
@@ -112,7 +115,7 @@ go build -o gitee .
 ```
 .
 ├── main.go              # 程序入口
-├── cmd/                 # Cobra 命令树（root / version / auth / pr / issue / repo / ci）
+├── cmd/                 # Cobra 命令树（root / version / auth / pr / issue / repo / ci / browse / api）
 ├── pkg/
 │   ├── api/             # Gitee OpenAPI v5 客户端（认证、PR、Issue、Repo、CI、错误处理）
 │   ├── config/          # 配置文件读写（~/.config/gitee-cli/config.yaml）
@@ -207,6 +210,47 @@ gitee issue edit IABCDE --title "新标题" --body "更新后的描述"
 gitee issue edit IABCDE --labels bug --assignee user1 --milestone 5
 ```
 
+### 浏览器打开
+
+```bash
+# 在浏览器中打开当前仓库主页
+gitee browse
+
+# 打开指定 PR
+gitee browse --pr 123
+
+# 打开指定 Issue
+gitee browse --issue 456
+
+# 打开指定提交
+gitee browse --commit abc1234
+```
+
+### API 直调
+
+```bash
+# 获取当前用户信息
+gitee api /user
+
+# 获取仓库信息
+gitee api /repos/owner/repo
+
+# 创建 Issue（POST 请求，使用表单字段）
+gitee api /repos/owner/repo/issues -X POST -f title="Bug report" -f body="Description"
+
+# 使用 JSON 输入
+gitee api /repos/owner/repo/issues -X POST --input '{"title":"Bug","body":"Fix it"}'
+
+# 添加查询参数
+gitee api /user/repos -F state=all -F sort=updated
+
+# 原始输出（不格式化 JSON）
+gitee api /user --raw
+
+# 自定义请求头
+gitee api /user -H "X-Custom-Header: value"
+```
+
 ### 仓库与 CI
 
 ```bash
@@ -247,7 +291,7 @@ go test ./... -cover
 
 ## API 文档
 
-接口文档位于 `docs/api/`，采用 OpenAPI 3.0 格式，当前包含：`user`、`pr`、`issue`、`repo`、`ci`。
+接口文档位于 `docs/api/`，采用 OpenAPI 3.0 格式，当前包含：`user`、`pr`、`issue`、`repo`、`ci`、`browse`、`api`。
 
 ## Claude / Multica Skill
 
