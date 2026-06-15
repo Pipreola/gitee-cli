@@ -1,11 +1,11 @@
 ---
 name: gitee-cli
-description: Usage manual for the phase-1 gitee CLI commands. Covers the parameters, runnable examples, authentication prerequisites, and common error handling for all 9 commands — auth login/status, repo view, pr list/view/create/checkout, issue list/view, and ci status. Invoke this skill when the user needs to inspect repository info, list / create / check out PRs, query issues, or view CI status under a Gitee repository.
+description: Usage manual for core gitee CLI commands. Covers authentication (login/status/logout), repo view, PR operations (list/view/create/checkout/edit), issue operations (list/view/edit), browse (open repo/PR/issue/commit in browser), direct API calls, and CI status. Includes parameters, runnable examples, authentication prerequisites, and common error handling.
 ---
 
-# gitee CLI Manual (Phase 1)
+# gitee CLI Manual
 
-`gitee` is a command-line tool modeled after the `gh` / `glab` style, built on the [Gitee OpenAPI v5](https://gitee.com/api/v5/swagger). This document **reflects the merged code as the source of truth** and covers all 9 phase-1 commands.
+`gitee` is a command-line tool modeled after the `gh` / `glab` style, built on the [Gitee OpenAPI v5](https://gitee.com/api/v5/swagger). This document covers the core commands listed in the table of contents below.
 
 > The CLI emits its own user-facing messages (errors, success notices) in Chinese. Those literal strings are quoted verbatim below so that what you see in the terminal matches this manual exactly; English glosses are provided alongside.
 
@@ -14,9 +14,11 @@ description: Usage manual for the phase-1 gitee CLI commands. Covers the paramet
 - [Authentication Prerequisites (read first)](#authentication-prerequisites-read-first)
 - [auth login](#auth-login) / [auth status](#auth-status) / [auth logout](#auth-logout-supplementary)
 - [repo view](#repo-view)
-- [pr list](#pr-list) / [pr view](#pr-view) / [pr create](#pr-create) / [pr checkout](#pr-checkout)
-- [issue list](#issue-list) / [issue view](#issue-view)
+- [pr list](#pr-list) / [pr view](#pr-view) / [pr create](#pr-create) / [pr checkout](#pr-checkout) / [pr edit](#pr-edit)
+- [issue list](#issue-list) / [issue view](#issue-view) / [issue edit](#issue-edit)
 - [ci status](#ci-status)
+- [browse](#browse)
+- [api](#api)
 - [Config File and Environment Variables](#config-file-and-environment-variables)
 - [Common Errors and Troubleshooting](#common-errors-and-troubleshooting)
 
@@ -407,6 +409,54 @@ gitee pr checkout 123 --force
 
 ---
 
+## pr edit
+
+Edit the title, body, labels, reviewers, or milestone of an existing PR. **Only the fields you explicitly pass are changed** (unspecified flags are left untouched). At least one field must be specified.
+
+### Usage
+
+```
+gitee pr edit <number> [flags]
+```
+
+`<number>` must be a positive integer.
+
+### Parameters
+
+| Flag | Short | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `--title` | `-t` | string | unchanged | New PR title |
+| `--body` | `-b` | string | unchanged | New PR body |
+| `--labels` | `-l` | string | unchanged | Labels, comma-separated; pass an empty string `""` to clear |
+| `--assignees` | `-a` | string | unchanged | Reviewer usernames, comma-separated; pass `""` to clear |
+| `--milestone` | `-m` | int64 | unchanged | Milestone number |
+
+> The code distinguishes "not specified" from "explicitly set to empty" via each flag's `Changed` state, so `--labels ""` deliberately clears labels rather than being ignored.
+
+### Examples
+
+```bash
+# Change the title only
+gitee pr edit 123 --title "New title"
+
+# Update body and labels together
+gitee pr edit 123 --body "Updated description" --labels bug,urgent
+
+# Reassign reviewers
+gitee pr edit 123 --assignees user1,user2
+
+# Clear labels (pass an empty string)
+gitee pr edit 123 --labels ""
+```
+
+### Common Errors
+
+- **`无效的 PR 编号 "abc"，必须是正整数`** (*"Invalid PR number 'abc', must be a positive integer"*): the argument must be a positive integer.
+- **`至少需要指定一个待修改字段（--title/--body/--labels/--assignees/--milestone）`** (*"At least one field to edit must be specified"*): no editable flag was passed.
+- **`未登录，请先运行 'gitee auth login' 进行认证`** (*"Not logged in"*): authenticate first.
+
+---
+
 ## issue list
 
 List the issues of the current repository.
@@ -500,6 +550,57 @@ gitee issue view IABCDE --web
 
 ---
 
+## issue edit
+
+Edit the title, body, labels, assignee, or milestone of an existing issue. **Only the fields you explicitly pass are changed** (unspecified flags are left untouched). At least one field must be specified.
+
+### Usage
+
+```
+gitee issue edit <number> [flags]
+```
+
+`<number>` is Gitee's issue number string (e.g. `IABCDE`); it cannot be empty.
+
+### Parameters
+
+| Flag | Short | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `--title` | `-t` | string | unchanged | New issue title |
+| `--body` | `-b` | string | unchanged | New issue body |
+| `--labels` | `-l` | string | unchanged | Labels, comma-separated; pass an empty string `""` to clear |
+| `--assignee` | `-a` | string | unchanged | Assignee login name; pass `""` to clear |
+| `--milestone` | `-m` | int64 | unchanged | Milestone number |
+
+> Unlike `pr edit` (which uses `--assignees`, plural, for multiple reviewers), `issue edit` uses `--assignee` (singular). The code distinguishes "not specified" from "explicitly set to empty" via each flag's `Changed` state, so `--labels ""` deliberately clears labels.
+
+### Examples
+
+```bash
+# Change the title only
+gitee issue edit IABCDE --title "New title"
+
+# Update body and labels together
+gitee issue edit IABCDE --body "Updated description" --labels bug,urgent
+
+# Reassign
+gitee issue edit IABCDE --assignee user1
+
+# Set a milestone
+gitee issue edit IABCDE --milestone 5
+
+# Clear labels (pass an empty string)
+gitee issue edit IABCDE --labels ""
+```
+
+### Common Errors
+
+- **`Issue 编号不能为空`** (*"Issue number cannot be empty"*): the positional argument was forgotten.
+- **`至少需要指定一个待修改字段（--title/--body/--labels/--assignee/--milestone）`** (*"At least one field to edit must be specified"*): no editable flag was passed.
+- **`未登录，请先运行 'gitee auth login' 进行认证`** (*"Not logged in"*): authenticate first.
+
+---
+
 ## ci status
 
 View the aggregated CI/CD status for a given ref (branch / tag / commit SHA) of the repository.
@@ -547,6 +648,124 @@ gitee ci status -w
 
 - **`未找到 owner/repo@main 的 CI 状态，请确认仓库已启用 CI/CD`** (*"No CI status found for owner/repo@main, please confirm the repository has CI/CD enabled"*): the repository has no Gitee Go or third-party CI reporting status; this is normal.
 - **`查询 CI 状态失败: ... 401`** (*"Failed to query CI status: ... 401"*): the token is invalid or lacks scope; log in again.
+
+---
+
+## browse
+
+Open a Gitee web page (repo homepage, PR, issue, or commit) in the default browser. The repository is inferred from the current directory's `origin` remote.
+
+### Behavior Notes (from the code)
+
+- The options `--repo` / `--pr` / `--issue` / `--commit` are **mutually exclusive**; specifying more than one errors.
+- With no option, it opens the repository homepage by default.
+- `--pr` and `--issue` **validate existence via an API call** before opening (so an invalid number fails fast); `--commit` only checks the SHA is at least 7 characters and does not call the API.
+- The web base URL is derived from the configured API host (e.g. `https://gitee.com/api/v5` → `https://gitee.com`).
+
+### Parameters
+
+| Flag | Short | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `--repo` | `-r` | bool | false | Explicitly open the repository homepage |
+| `--pr` | `-p` | string | empty | Open the PR with the given number |
+| `--issue` | `-i` | string | empty | Open the issue with the given number |
+| `--commit` | `-c` | string | empty | Open the commit with the given SHA (≥ 7 chars) |
+
+### Examples
+
+```bash
+# Open the current repo homepage
+gitee browse
+
+# Open a specific PR
+gitee browse --pr 123
+
+# Open a specific issue
+gitee browse --issue 456
+
+# Open a specific commit
+gitee browse --commit abc1234
+```
+
+Success output:
+
+```
+已在浏览器中打开 https://gitee.com/owner/repo/pulls/123
+```
+
+(*"Opened ... in the browser"*)
+
+### Common Errors
+
+- **`只能指定一个选项: --repo, --pr, --issue 或 --commit`** (*"Only one option may be specified: --repo, --pr, --issue or --commit"*): the options are mutually exclusive.
+- **`无效的 PR 编号: ...`** / **`无效的 Issue 编号: ...`** (*"Invalid PR/Issue number"*): the value is not a valid integer.
+- **`无效的提交 SHA: ... (至少 7 个字符)`** (*"Invalid commit SHA, at least 7 characters"*): the SHA is too short.
+- **`获取 PR 信息失败: ...`** / **`获取 Issue 信息失败: ...`** (*"Failed to fetch PR/Issue info"*): the PR/issue does not exist or is inaccessible.
+- **`无法打开浏览器: ...`** (*"Unable to open browser"*): no browser was found in the environment (e.g. a headless server).
+
+---
+
+## api
+
+Make an authenticated direct call to the Gitee API, similar to `gh api`. The auth token is automatically appended (via the `access_token` query parameter).
+
+### Behavior Notes (from the code)
+
+- The `<path>` argument may be a full URL or a relative path (resolved against `/api/v5`). Paths already starting with `/api/v5`, or hosts already ending in `/api/v5`, are joined intelligently.
+- **Credential protection**: the token is only attached when the target URL is **same-origin** with the configured host. Passing an external URL (e.g. `https://example.com/foo`) is rejected to prevent leaking the Gitee token to a third-party domain.
+- Default HTTP method is `GET`; valid methods are `GET` / `POST` / `PUT` / `PATCH` / `DELETE`.
+- Request body precedence: `--input` (raw JSON string), `--input-file` (read from file), or `-f` form fields (assembled into a JSON object for POST/PUT/PATCH). These three are mutually exclusive.
+- Response is pretty-printed JSON by default; `--raw` prints the raw body. Non-JSON responses are printed as-is.
+- A non-2xx status code is surfaced as an error, extracting the `message` / `error` field from the response body when present.
+
+### Parameters
+
+| Flag | Short | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `--method` | `-X` | string | `GET` | HTTP method (GET/POST/PUT/PATCH/DELETE) |
+| `--input` | | string | empty | Raw JSON input data for the request body |
+| `--input-file` | | string | empty | Read request body from a file |
+| `--form-field` | `-f` | string array | empty | Add a form field to the body, format `key=value` (repeatable) |
+| `--field` | `-F` | string array | empty | Add a query parameter, format `key=value` (repeatable) |
+| `--header` | `-H` | string array | empty | Add a request header, format `Key: Value` (repeatable) |
+| `--raw` | | bool | false | Output the raw response without JSON formatting |
+
+### Examples
+
+```bash
+# Get current user info
+gitee api /user
+
+# Relative path also works
+gitee api user
+
+# Get repository info
+gitee api /repos/owner/repo
+
+# Create an issue (POST with form fields)
+gitee api /repos/owner/repo/issues -X POST -f title="Bug report" -f body="Description"
+
+# JSON input instead of form fields
+gitee api /repos/owner/repo/issues -X POST --input '{"title":"Bug","body":"Fix it"}'
+
+# Add query parameters
+gitee api /user/repos -F state=all -F sort=updated
+
+# Custom request header
+gitee api /user -H "X-Custom-Header: value"
+
+# Raw output (no JSON formatting)
+gitee api /user --raw
+```
+
+### Common Errors
+
+- **`未登录，请先运行 'gitee auth login' 进行认证`** (*"Not logged in"*): authenticate first.
+- **`不支持的 HTTP 方法: ...`** (*"Unsupported HTTP method"*): use one of GET/POST/PUT/PATCH/DELETE.
+- **`出于凭证安全考虑，拒绝向非 Gitee host 发送请求: ...`** (*"For credential safety, refusing to send a request to a non-Gitee host"*): the target URL is not same-origin with the configured host; use a relative path or a full URL under the configured host.
+- **`不能同时使用 --input 和 -f/--form-field`** (*"Cannot use --input and -f/--form-field together"*): the body input sources are mutually exclusive.
+- **`无效的查询参数格式: ... (期望 'key=value')`** / **`无效的表单字段格式: ...`** (*"Invalid query param / form field format"*): use the `key=value` form.
+- **`API 请求失败 (HTTP <code>): <message>`** (*"API request failed"*): the Gitee API returned a non-2xx status; the message is extracted from the response body.
 
 ---
 
@@ -604,12 +823,24 @@ gitee pr list --state merged --author @me
 gitee pr view 123 --comments
 gitee pr create -t "..." -b "..."          # auto push + create
 gitee pr checkout 123                      # → local pr-123
+gitee pr edit 123 --title "..." --labels bug,urgent
 
 # Issue
 gitee issue list --assignee @me
 gitee issue view IABCDE --comments
+gitee issue edit IABCDE --title "..." --assignee user1
 
 # CI
 gitee ci status                            # current branch
 gitee ci status --ref abc1234 --json
+
+# Browse
+gitee browse                               # repo homepage
+gitee browse --pr 123                      # open PR in browser
+gitee browse --issue 456                   # open issue in browser
+
+# Direct API
+gitee api /user                            # GET current user
+gitee api /repos/owner/repo/issues -X POST -f title="Bug" -f body="..."
+gitee api /user/repos -F state=all         # query params
 ```

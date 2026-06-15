@@ -13,8 +13,9 @@ Manage authentication, pull requests, issues, repositories, and CI status from y
 - ✅ PR create / list / view / checkout (done)
 - ✅ Issue list / view (done)
 - ✅ CI status (done)
+- ✅ P1 — PR / Issue edit, browse, direct API pass-through (done)
 
-The current release ships the project skeleton, configuration management, an API client wrapper, full authentication, and PR / Issue / Repo / CI capabilities.
+The current release ships the project skeleton, configuration management, an API client wrapper, full authentication, and PR / Issue / Repo / CI / Browse / API capabilities.
 
 ## Features
 
@@ -37,6 +38,8 @@ The first release covers the following commands:
 | `gitee issue view` | View issue details |
 | `gitee issue edit` | Edit an issue's title / body / labels / assignee / milestone |
 | `gitee ci status` | View CI/CD build status for the repository |
+| `gitee browse` | Open the repo / PR / Issue / commit in a browser |
+| `gitee api` | Make authenticated Gitee API calls (like `gh api`) |
 
 Output matches the conventions of `gh` / `glab`, and most read commands support `--json` for scripting.
 
@@ -112,7 +115,7 @@ go build -o gitee .
 ```
 .
 ├── main.go              # Program entry point
-├── cmd/                 # Cobra command tree (root / version / auth / pr / issue / repo / ci)
+├── cmd/                 # Cobra command tree (root / version / auth / pr / issue / repo / ci / browse / api)
 ├── pkg/
 │   ├── api/             # Gitee OpenAPI v5 client (auth, PR, issue, repo, CI, error handling)
 │   ├── config/          # Config read/write (~/.config/gitee-cli/config.yaml)
@@ -207,6 +210,47 @@ gitee issue edit IABCDE --title "New title" --body "Updated description"
 gitee issue edit IABCDE --labels bug --assignee user1 --milestone 5
 ```
 
+### Browse
+
+```bash
+# Open the current repo homepage in a browser
+gitee browse
+
+# Open a specific PR
+gitee browse --pr 123
+
+# Open a specific issue
+gitee browse --issue 456
+
+# Open a specific commit
+gitee browse --commit abc1234
+```
+
+### Direct API Access
+
+```bash
+# Get current user info
+gitee api /user
+
+# Get repository info
+gitee api /repos/owner/repo
+
+# Create an issue (POST with form fields)
+gitee api /repos/owner/repo/issues -X POST -f title="Bug report" -f body="Description"
+
+# Use JSON input
+gitee api /repos/owner/repo/issues -X POST --input '{"title":"Bug","body":"Fix it"}'
+
+# Add query parameters
+gitee api /user/repos -F state=all -F sort=updated
+
+# Raw output (no JSON formatting)
+gitee api /user --raw
+
+# Custom request header
+gitee api /user -H "X-Custom-Header: value"
+```
+
 ### Repository & CI
 
 ```bash
@@ -247,7 +291,7 @@ go test ./... -cover
 
 ## API Docs
 
-OpenAPI 3.0 specs live in `docs/api/`: `user`, `pr`, `issue`, `repo`, and `ci`.
+OpenAPI 3.0 specs live in `docs/api/`: `user`, `pr`, `issue`, `repo`, `ci`, `browse`, and `api`.
 
 ## Claude / Multica Skill
 
