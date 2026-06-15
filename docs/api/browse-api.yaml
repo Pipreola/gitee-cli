@@ -1,0 +1,114 @@
+openapi: 3.0.3
+info:
+  title: gitee browse 命令 API 文档
+  description: |
+    gitee browse 命令用于在浏览器中打开 Gitee 仓库、PR、Issue 或提交页面。
+
+    该命令不是 HTTP API，而是 CLI 命令，此文档描述其行为和参数。
+  version: 1.0.0
+
+paths:
+  /cli/browse:
+    post:
+      summary: 在浏览器中打开 Gitee 页面
+      description: |
+        根据提供的参数，在默认浏览器中打开对应的 Gitee 页面。
+        默认打开当前仓库主页。
+      operationId: browseGiteePage
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                repo:
+                  type: boolean
+                  description: 明确打开仓库主页
+                  default: false
+                  example: true
+                pr:
+                  type: string
+                  description: 打开指定编号的 PR
+                  example: "123"
+                issue:
+                  type: string
+                  description: 打开指定编号的 Issue
+                  example: "456"
+                commit:
+                  type: string
+                  description: 打开指定提交的页面（SHA，至少 7 个字符）
+                  example: "abc1234"
+
+      responses:
+        '200':
+          description: 成功打开浏览器
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: "已在浏览器中打开 https://gitee.com/owner/repo"
+
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                mutuallyExclusive:
+                  value:
+                    error: "只能指定一个选项: --repo, --pr, --issue 或 --commit"
+                invalidPRNumber:
+                  value:
+                    error: "无效的 PR 编号: abc"
+                invalidIssueNumber:
+                  value:
+                    error: "无效的 Issue 编号: xyz"
+                invalidCommitSHA:
+                  value:
+                    error: "无效的提交 SHA: ab (至少 7 个字符)"
+
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "未登录，请先运行 'gitee auth login' 进行认证"
+
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                prNotFound:
+                  value:
+                    error: "获取 PR 信息失败: PR #123 不存在"
+                issueNotFound:
+                  value:
+                    error: "获取 Issue 信息失败: Issue #456 不存在"
+
+        '500':
+          description: 浏览器打开失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "无法打开浏览器: 无法检测到浏览器打开命令"
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: 错误信息
+          example: "无效的 PR 编号: abc"
