@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -280,6 +281,141 @@ func TestDefaultAPIEnvHasTimeout(t *testing.T) {
 	}
 	if env.httpClient.Timeout <= 0 {
 		t.Errorf("默认 httpClient 应设置正向超时，实际: %v", env.httpClient.Timeout)
+	}
+}
+
+// TestRunAPIFormFieldWithColon 验证 -f 表单字段的 value 中包含冒号时不会被静默丢弃。
+// 这是回归测试：修复前 `-f body=https://example.com/repro` 因包含冒号被误判为 header 而丢失。
+func TestRunAPIFormFieldWithColon(t *testing.T) {
+	gotBody := ""
+	env := apiEnv{
+		loadConfig: func() (*config.Config, error) {
+			return &config.Config{Host: config.DefaultHost, Token: "tok"}, nil
+		},
+		httpClient: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				bodyBytes, _ := io.ReadAll(req.Body)
+				gotBody = string(bodyBytes)
+				return &http.Response{
+					StatusCode: 201,
+					Body:       io.NopCloser(strings.NewReader(`{"ok":true}`)),
+					Header:     make(http.Header),
+				}, nil
+			}),
+		},
+		out: &bytes.Buffer{},
+	}
+	opts := apiOptions{
+		path:   "/repos/owner/repo/issues",
+		method: "POST",
+		formFields: []string{
+			"title=Bug report",
+			"body=https://example.com/repro",
+		},
+	}
+	if err := runAPI(context.Background(), opts, env); err != nil {
+		t.Fatalf("runAPI 返回错误: %v", err)
+	}
+	var parsed map[string]interface{}
+	if err := json.Unmarshal([]byte(gotBody), &parsed); err != nil {
+		t.Fatalf("请求体不是合法 JSON: %v, body: %s", err, gotBody)
+	}
+	if parsed["title"] != "Bug report" {
+		t.Errorf("title = %v, 期望 'Bug report'", parsed["title"])
+	}
+	if parsed["body"] != "https://example.com/repro" {
+		t.Errorf("body = %v, 期望 'https://example.com/repro'（value 中的冒号应被保留）", parsed["body"])
+	}
+}
+
+// TestRunAPIFormFieldWithMultipleColons 验证 value 包含多个冒号、命名空间、时间等常见场景。
+func TestRunAPIFormFieldWithMultipleColons(t *testing.T) {
+	gotBody := ""
+	env := apiEnv{
+		loadConfig: func() (*config.Config, error) {
+			return &config.Config{Host: config.DefaultHost, Token: "tok"}, nil
+		},
+		httpClient: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				bodyBytes, _ := io.ReadAll(req.Body)
+				gotBody = string(bodyBytes)
+				return &http.Response{
+					StatusCode: 200,
+					Body:       io.NopCloser(strings.NewReader(`{}`)),
+					Header:     make(http.Header),
+				}, nil
+			}),
+		},
+		out: &bytes.Buffer{},
+	}
+	opts := apiOptions{
+		path:   "/test",
+		method: "POST",
+		formFields: []string{
+			"url=http://example.com:8080/path",
+			"timestamp=2026-06-15T12:34:56Z",
+			"namespace=com.example::module",
+		},
+	}
+	if err := runAPI(context.Background(), opts, env); err != nil {
+		t.Fatalf("runAPI 返回错误: %v", err)
+	}
+	var parsed map[string]interface{}
+	if err := json.Unmarshal([]byte(gotBody), &parsed); err != nil {
+		t.Fatalf("请求体不是合法 JSON: %v", err)
+	}
+	if parsed["url"] != "http://example.com:8080/path" {
+		t.Errorf("url value 应保留端口号冒号，实际: %v", parsed["url"])
+	}
+	if parsed["timestamp"] != "2026-06-15T12:34:56Z" {
+		t.Errorf("timestamp value 应保留 ISO 时间冒号，实际: %v", parsed["timestamp"])
+	}
+	if parsed["namespace"] != "com.example::module" {
+		t.Errorf("namespace value 应保留双冒号，实际: %v", parsed["namespace"])
+	}
+}
+
+// TestRunAPIFormFieldInvalidFormat 验证无效的 -f 格式应返回参数错误。
+func TestRunAPIFormFieldInvalidFormat(t *testing.T) {
+	env := apiEnv{
+		loadConfig: func() (*config.Config, error) {
+			return &config.Config{Host: config.DefaultHost, Token: "tok"}, nil
+		},
+		httpClient: &http.Client{},
+		out:        &bytes.Buffer{},
+	}
+	opts := apiOptions{
+		path:       "/test",
+		method:     "POST",
+		formFields: []string{"invalid_no_equals"},
+	}
+	err := runAPI(context.Background(), opts, env)
+	if err == nil {
+		t.Fatal("期望返回格式错误，实际为 nil")
+	}
+	if !strings.Contains(err.Error(), "无效的表单字段格式") {
+		t.Errorf("错误信息应说明格式错误，实际: %v", err)
+	}
+}
+
+// TestRunAPIMutuallyExclusiveInputAndFormField 验证 --input 与 -f 互斥。
+func TestRunAPIMutuallyExclusiveInputAndFormField(t *testing.T) {
+	env := apiEnv{
+		loadConfig: func() (*config.Config, error) {
+			return &config.Config{Host: config.DefaultHost, Token: "tok"}, nil
+		},
+		httpClient: &http.Client{},
+		out:        &bytes.Buffer{},
+	}
+	opts := apiOptions{
+		path:       "/test",
+		method:     "POST",
+		inputData:  `{"key":"value"}`,
+		formFields: []string{"title=test"},
+	}
+	err := runAPI(context.Background(), opts, env)
+	if err == nil || !strings.Contains(err.Error(), "不能同时使用") {
+		t.Errorf("期望互斥错误，实际: %v", err)
 	}
 }
 
