@@ -27,5 +27,7 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(newCICmd())
 	root.AddCommand(newBrowseCmd())
 	root.AddCommand(newAPICmd())
+	root.AddCommand(newLabelCmd())
+	root.AddCommand(newMilestoneCmd())
 	return root
 }

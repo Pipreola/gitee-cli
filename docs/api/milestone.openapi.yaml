@@ -1,0 +1,454 @@
+openapi: 3.0.0
+info:
+  title: Gitee Milestone API
+  description: |
+    Gitee 仓库里程碑（Milestone）管理接口文档，供 `gitee milestone` 命令族对接。
+
+    覆盖命令：
+      - `gitee milestone list`   列出仓库里程碑
+      - `gitee milestone create` 创建仓库里程碑
+      - `gitee milestone close`  关闭里程碑（PATCH state=closed）
+
+    说明：Gitee 平台对里程碑的"关闭"通过 PATCH 更新 `state=closed` 实现，
+    `gitee milestone close` 会先 GET 现有里程碑回填 `title` / `due_on`
+    （两者在 PATCH 中为必填），再连同 `state=closed` 一起提交。
+  version: 1.0.0
+  contact:
+    name: Gitee API
+    url: https://gitee.com/api/v5/swagger
+
+servers:
+  - url: https://gitee.com/api/v5
+    description: Gitee OpenAPI v5
+
+paths:
+  /repos/{owner}/{repo}/milestones:
+    get:
+      summary: 列出仓库里程碑
+      description: 列出当前仓库的里程碑，供 `gitee milestone list` 显示。
+      operationId: listRepoMilestones
+      tags:
+        - Milestone
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径
+          schema:
+            type: string
+          example: "repo"
+        - name: access_token
+          in: query
+          required: true
+          description: Gitee Personal Access Token
+          schema:
+            type: string
+          example: "your_access_token_here"
+        - name: state
+          in: query
+          required: false
+          description: 状态过滤：open（默认）/closed/all
+          schema:
+            type: string
+            enum: [open, closed, all]
+          example: "open"
+        - name: sort
+          in: query
+          required: false
+          description: 排序字段（按截止日期排序）
+          schema:
+            type: string
+            enum: [due_on]
+        - name: direction
+          in: query
+          required: false
+          description: 排序方向：asc（默认）/desc
+          schema:
+            type: string
+            enum: [asc, desc]
+        - name: page
+          in: query
+          required: false
+          description: 页码（从 1 开始，默认 1）
+          schema:
+            type: integer
+            minimum: 1
+          example: 1
+        - name: per_page
+          in: query
+          required: false
+          description: 每页数量（1-100，默认 20）
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+          example: 30
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Milestone'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "401 Unauthorized"
+    post:
+      summary: 创建仓库里程碑
+      description: |
+        在当前仓库中创建一个里程碑，供 `gitee milestone create` 使用。
+        `title` 与 `due_on` 均为必填，`due_on` 格式为 YYYY-MM-DD。
+      operationId: createRepoMilestone
+      tags:
+        - Milestone
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径
+          schema:
+            type: string
+          example: "repo"
+        - name: access_token
+          in: query
+          required: true
+          description: Gitee Personal Access Token
+          schema:
+            type: string
+          example: "your_access_token_here"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMilestoneInput'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '400':
+          description: 参数错误（如缺失 title 或 due_on）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /repos/{owner}/{repo}/milestones/{number}:
+    get:
+      summary: 获取单个里程碑
+      description: |
+        获取指定编号的里程碑详情。`gitee milestone close` 在关闭前调用此接口
+        回填 PATCH 必填的 `title` / `due_on` 字段。
+      operationId: getRepoMilestone
+      tags:
+        - Milestone
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径
+          schema:
+            type: string
+          example: "repo"
+        - name: number
+          in: path
+          required: true
+          description: 里程碑编号
+          schema:
+            type: integer
+          example: 3
+        - name: access_token
+          in: query
+          required: true
+          description: Gitee Personal Access Token
+          schema:
+            type: string
+          example: "your_access_token_here"
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '404':
+          description: 里程碑不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      summary: 更新里程碑
+      description: |
+        更新里程碑的标题、描述、截止日期或状态，供 `gitee milestone close`
+        （提交 state=closed）使用。
+
+        注意：Gitee 接口要求 `title` 与 `due_on` 在 PATCH body 中必填，
+        因此 CLI 在仅修改 state 时会先 GET 现有里程碑回填这两个字段。
+      operationId: updateRepoMilestone
+      tags:
+        - Milestone
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径
+          schema:
+            type: string
+          example: "repo"
+        - name: number
+          in: path
+          required: true
+          description: 里程碑编号
+          schema:
+            type: integer
+          example: 3
+        - name: access_token
+          in: query
+          required: true
+          description: Gitee Personal Access Token
+          schema:
+            type: string
+          example: "your_access_token_here"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMilestoneInput'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 里程碑不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: 删除里程碑
+      description: |
+        删除指定编号的里程碑。注意：CLI 的 `milestone close` 使用 PATCH state=closed
+        实现"关闭"语义；此 DELETE 接口为彻底删除，当前 CLI 未直接暴露为命令。
+      operationId: deleteRepoMilestone
+      tags:
+        - Milestone
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径
+          schema:
+            type: string
+          example: "repo"
+        - name: number
+          in: path
+          required: true
+          description: 里程碑编号
+          schema:
+            type: integer
+          example: 3
+        - name: access_token
+          in: query
+          required: true
+          description: Gitee Personal Access Token
+          schema:
+            type: string
+          example: "your_access_token_here"
+      responses:
+        '204':
+          description: 删除成功（无响应体）
+        '404':
+          description: 里程碑不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    access_token:
+      type: apiKey
+      in: query
+      name: access_token
+      description: Gitee Personal Access Token
+
+  schemas:
+    Milestone:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: 里程碑内部 ID
+          example: 1
+        number:
+          type: integer
+          description: 里程碑在仓库内的编号（用于 API 路径）
+          example: 3
+        title:
+          type: string
+          description: 里程碑名称
+          example: "v1.0"
+        description:
+          type: string
+          description: 里程碑描述
+          example: "首个正式版本"
+        state:
+          type: string
+          description: 里程碑状态（请求侧用 open/closed/all；响应侧常见 active/closed）
+          example: "active"
+        due_on:
+          type: string
+          description: 截止日期（YYYY-MM-DD）
+          example: "2026-09-30"
+        open_issues:
+          type: integer
+          description: 关联的开放 Issue 数量
+          example: 2
+        closed_issues:
+          type: integer
+          description: 关联的已关闭 Issue 数量
+          example: 1
+        created_at:
+          type: string
+          format: date-time
+          description: 创建时间
+          example: "2026-06-15T12:00:00+08:00"
+        updated_at:
+          type: string
+          format: date-time
+          description: 更新时间
+          example: "2026-06-15T12:00:00+08:00"
+        repository_id:
+          type: integer
+          description: 所属仓库 ID（部分接口返回）
+          example: 42
+
+    CreateMilestoneInput:
+      type: object
+      required:
+        - title
+        - due_on
+      properties:
+        title:
+          type: string
+          description: 里程碑名称
+          example: "v1.0"
+        due_on:
+          type: string
+          description: 截止日期（YYYY-MM-DD）
+          example: "2026-09-30"
+        description:
+          type: string
+          description: 里程碑描述（可选）
+          example: "首个正式版本"
+
+    UpdateMilestoneInput:
+      type: object
+      description: |
+        部分更新输入。Gitee 接口要求 title 与 due_on 必填，
+        因此关闭里程碑时需回填这两个字段。
+      required:
+        - title
+        - due_on
+      properties:
+        title:
+          type: string
+          description: 里程碑名称
+          example: "v1.0"
+        due_on:
+          type: string
+          description: 截止日期（YYYY-MM-DD）
+          example: "2026-09-30"
+        state:
+          type: string
+          description: 里程碑状态
+          enum: [open, closed]
+          example: "closed"
+        description:
+          type: string
+          description: 里程碑描述
+          example: "首个正式版本"
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          description: 错误信息
+          example: "参数错误"
+        error:
+          type: string
+          description: 错误代码或详细信息
+          example: "invalid_parameter"
