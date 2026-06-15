@@ -40,7 +40,7 @@ The first release covers the following commands:
 | `gitee release list` | List repository releases |
 | `gitee release view` | View release details (by ID / tag / `latest`) |
 | `gitee release create` | Create a release from a tag (with `--notes-file` and `--prerelease`) |
-| `gitee release delete` | Delete a release (by ID or tag; interactive confirm) |
+| `gitee release delete` | Delete a release (by ID / tag / `latest`; interactive confirm) |
 | `gitee ci status` | View CI/CD build status for the repository |
 | `gitee browse` | Open the repo / PR / Issue / commit in a browser |
 | `gitee api` | Make authenticated Gitee API calls (like `gh api`) |

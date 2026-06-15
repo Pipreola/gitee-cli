@@ -17,19 +17,20 @@ import (
 
 // releaseDeleteOptions 收集 release delete 子命令的全部参数。
 type releaseDeleteOptions struct {
-	// selector 是 delete 的目标定位：可以是数值 ID 或 tag 名称。
+	// selector 是 delete 的目标定位：可以是数值 ID、tag 名称或字面量 "latest"。
 	selector string
 	confirm  bool
 }
 
 // releaseDeleteEnv 聚合 release delete 的外部依赖，使核心流程可在测试中完全注入。
 type releaseDeleteEnv struct {
-	git             gitRunner
-	loadConfig      func() (*config.Config, error)
-	getReleaseByTag func(ctx context.Context, host, token, owner, repo, tag string) (*api.Release, error)
-	deleteRelease   func(ctx context.Context, host, token, owner, repo string, id int64) error
-	in              io.Reader
-	out             io.Writer
+	git              gitRunner
+	loadConfig       func() (*config.Config, error)
+	getReleaseByTag  func(ctx context.Context, host, token, owner, repo, tag string) (*api.Release, error)
+	getLatestRelease func(ctx context.Context, host, token, owner, repo string) (*api.Release, error)
+	deleteRelease    func(ctx context.Context, host, token, owner, repo string, id int64) error
+	in               io.Reader
+	out              io.Writer
 }
 
 // defaultReleaseDeleteEnv 返回基于真实 git / 配置 / API 的依赖集合。
@@ -40,6 +41,10 @@ func defaultReleaseDeleteEnv() releaseDeleteEnv {
 		getReleaseByTag: func(ctx context.Context, host, token, owner, repo, tag string) (*api.Release, error) {
 			client := api.NewClient(host, token)
 			return client.GetReleaseByTag(ctx, owner, repo, tag)
+		},
+		getLatestRelease: func(ctx context.Context, host, token, owner, repo string) (*api.Release, error) {
+			client := api.NewClient(host, token)
+			return client.GetLatestRelease(ctx, owner, repo)
 		},
 		deleteRelease: func(ctx context.Context, host, token, owner, repo string, id int64) error {
 			client := api.NewClient(host, token)
@@ -55,12 +60,13 @@ func newReleaseDeleteCmd() *cobra.Command {
 	opts := releaseDeleteOptions{}
 
 	cmd := &cobra.Command{
-		Use:   "delete <id|tag>",
+		Use:   "delete <id|tag|latest>",
 		Short: "删除发行版",
 		Long: `删除指定的发行版。
 
 定位方式：
   - 纯数字：作为发行版 ID 删除；
+  - "latest"：删除最新发行版（先查询 ID 再删除）；
   - 其他字符串：作为 tag 名称查询 ID 后删除。
 
 注意：删除操作不会移除关联的 Git tag。请使用 --yes 跳过确认提示。`,
@@ -68,7 +74,10 @@ func newReleaseDeleteCmd() *cobra.Command {
   gitee release delete 12345
 
   # 通过 tag 删除并跳过确认
-  gitee release delete v1.0.0 --yes`,
+  gitee release delete v1.0.0 --yes
+
+  # 删除最新发行版
+  gitee release delete latest`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.selector = args[0]
@@ -105,21 +114,32 @@ func runReleaseDelete(ctx context.Context, opts releaseDeleteOptions, env releas
 	}
 
 	// 4. 解析定位：
+	//    - "latest" 走 latest 接口取得 ID；
 	//    - 纯数字直接作为 ID；
 	//    - 否则按 tag 查询，再使用查到的 ID 删除（Gitee v5 删除接口仅支持 ID）。
 	var (
 		id      int64
 		tagName string
 	)
-	if parsed, parseErr := strconv.ParseInt(selector, 10, 64); parseErr == nil && parsed > 0 {
-		id = parsed
-	} else {
-		rel, err := env.getReleaseByTag(ctx, cfg.Host, cfg.Token, owner, repo, selector)
+	switch {
+	case strings.EqualFold(selector, "latest"):
+		rel, err := env.getLatestRelease(ctx, cfg.Host, cfg.Token, owner, repo)
 		if err != nil {
-			return fmt.Errorf("通过 tag %q 查询发行版失败: %w", selector, err)
+			return fmt.Errorf("查询最新发行版失败: %w", err)
 		}
 		id = rel.ID
 		tagName = rel.TagName
+	default:
+		if parsed, parseErr := strconv.ParseInt(selector, 10, 64); parseErr == nil && parsed > 0 {
+			id = parsed
+		} else {
+			rel, err := env.getReleaseByTag(ctx, cfg.Host, cfg.Token, owner, repo, selector)
+			if err != nil {
+				return fmt.Errorf("通过 tag %q 查询发行版失败: %w", selector, err)
+			}
+			id = rel.ID
+			tagName = rel.TagName
+		}
 	}
 
 	// 5. 删除前确认

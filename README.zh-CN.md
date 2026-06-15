@@ -40,7 +40,7 @@
 | `gitee release list` | 列出仓库发行版 |
 | `gitee release view` | 查看发行版详情（支持 ID / tag / `latest`） |
 | `gitee release create` | 基于 tag 创建发行版（支持 `--notes-file` 与 `--prerelease`） |
-| `gitee release delete` | 删除发行版（支持 ID / tag，默认带交互确认） |
+| `gitee release delete` | 删除发行版（支持 ID / tag / `latest`，默认带交互确认） |
 | `gitee ci status` | 查看仓库的 CI/CD 构建状态 |
 | `gitee browse` | 在浏览器中打开仓库/PR/Issue/Commit 页面 |
 | `gitee api` | 通用 Gitee API 直调（类似 `gh api`） |
