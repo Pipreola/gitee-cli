@@ -1,0 +1,244 @@
+openapi: 3.0.0
+info:
+  title: Gitee Label API
+  description: |
+    Gitee 仓库标签（Label）管理接口文档，供 `gitee label` 命令族对接。
+
+    覆盖命令：
+      - `gitee label list`   列出仓库标签
+      - `gitee label create` 创建仓库标签
+      - `gitee label delete` 删除仓库标签
+  version: 1.0.0
+  contact:
+    name: Gitee API
+    url: https://gitee.com/api/v5/swagger
+
+servers:
+  - url: https://gitee.com/api/v5
+    description: Gitee OpenAPI v5
+
+paths:
+  /repos/{owner}/{repo}/labels:
+    get:
+      summary: 列出仓库标签
+      description: |
+        列出当前仓库的全部标签，供 `gitee label list` 显示。
+        Gitee v5 该接口不分页，一次返回全部标签。
+      operationId: listRepoLabels
+      tags:
+        - Label
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间（用户或组织路径）
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径（path）
+          schema:
+            type: string
+          example: "repo"
+        - name: access_token
+          in: query
+          required: true
+          description: Gitee Personal Access Token
+          schema:
+            type: string
+          example: "your_access_token_here"
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Label'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "401 Unauthorized"
+        '404':
+          description: 仓库不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: 创建仓库标签
+      description: |
+        在当前仓库中创建一个标签，供 `gitee label create` 使用。
+
+        注意：Gitee v5 该接口按 `application/x-www-form-urlencoded` 提交参数，
+        而非 JSON body。`color` 接受不带 `#` 前缀的十六进制（CLI 会自动去除 `#`）。
+      operationId: createRepoLabel
+      tags:
+        - Label
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径
+          schema:
+            type: string
+          example: "repo"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - access_token
+                - name
+                - color
+              properties:
+                access_token:
+                  type: string
+                  description: Gitee Personal Access Token
+                  example: "your_access_token_here"
+                name:
+                  type: string
+                  description: 标签名称
+                  example: "bug"
+                color:
+                  type: string
+                  description: 标签颜色，十六进制（不含 # 前缀）
+                  example: "ee0701"
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Label'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /repos/{owner}/{repo}/labels/{name}:
+    delete:
+      summary: 删除仓库标签
+      description: 按名称删除当前仓库的标签，供 `gitee label delete` 使用。
+      operationId: deleteRepoLabel
+      tags:
+        - Label
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属命名空间
+          schema:
+            type: string
+          example: "owner"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径
+          schema:
+            type: string
+          example: "repo"
+        - name: name
+          in: path
+          required: true
+          description: 标签名称（含特殊字符时会进行 URL 转义）
+          schema:
+            type: string
+          example: "bug"
+        - name: access_token
+          in: query
+          required: true
+          description: Gitee Personal Access Token
+          schema:
+            type: string
+          example: "your_access_token_here"
+      responses:
+        '204':
+          description: 删除成功（无响应体）
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 标签不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    access_token:
+      type: apiKey
+      in: query
+      name: access_token
+      description: Gitee Personal Access Token
+
+  schemas:
+    Label:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: 标签 ID
+          example: 9
+        name:
+          type: string
+          description: 标签名称
+          example: "bug"
+        color:
+          type: string
+          description: 标签颜色，十六进制（不含 # 前缀）
+          example: "ee0701"
+        repository_id:
+          type: integer
+          description: 所属仓库 ID（仓库标签接口返回）
+          example: 42
+        url:
+          type: string
+          description: 标签的 API 地址（部分接口返回）
+          example: "https://gitee.com/api/v5/repos/owner/repo/labels/bug"
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          description: 错误信息
+          example: "参数错误"
+        error:
+          type: string
+          description: 错误代码或详细信息
+          example: "invalid_parameter"

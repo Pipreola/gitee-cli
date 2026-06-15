@@ -40,6 +40,8 @@ The first release covers the following commands:
 | `gitee ci status` | View CI/CD build status for the repository |
 | `gitee browse` | Open the repo / PR / Issue / commit in a browser |
 | `gitee api` | Make authenticated Gitee API calls (like `gh api`) |
+| `gitee label list/create/delete` | Manage repository labels |
+| `gitee milestone list/create/close` | Manage repository milestones |
 
 Output matches the conventions of `gh` / `glab`, and most read commands support `--json` for scripting.
 
@@ -267,6 +269,33 @@ gitee repo clone owner/repo -- --depth 1 --branch dev
 # View CI/CD status for the current branch
 gitee ci status
 gitee ci status --ref abc1234 --json
+```
+
+### Labels & Milestones
+
+```bash
+# List repository labels
+gitee label list
+gitee label list --json
+
+# Create a label (color is required; # prefix optional)
+gitee label create bug --color "#ee0701"
+
+# Delete a label (interactive confirm, or --yes to skip)
+gitee label delete bug
+gitee label delete bug --yes
+
+# List milestones (default: open only)
+gitee milestone list
+gitee milestone list --state closed --sort due_on --direction desc
+
+# Create a milestone (title and --due-on are required)
+gitee milestone create "v1.0" --due-on 2026-09-30 --description "First release"
+
+# Close a milestone
+gitee milestone close 3
+# If the milestone has no due date, Gitee requires one to update it — supply it:
+gitee milestone close 3 --due-on 2026-09-30
 ```
 
 Run `gitee <command> --help` for the full flag list of any command.
