@@ -14,6 +14,9 @@ paths:
       description: |
         执行对 Gitee API 的通用 HTTP 请求。
         认证令牌会自动添加到请求中（通过 access_token 查询参数）。
+
+        安全限制：当传入完整 URL 时，必须与配置的 Gitee host 同源（同 scheme + host）。
+        若目标 URL 指向第三方域名，命令会立即返回错误且不附加 token，避免凭证外泄。
       operationId: callGiteeAPI
       requestBody:
         required: true
@@ -99,6 +102,9 @@ paths:
                 invalidQueryParam:
                   value:
                     error: "无效的查询参数格式: invalid_format (期望 'key=value')"
+                crossOriginRejected:
+                  value:
+                    error: "出于凭证安全考虑，拒绝向非 Gitee host 发送请求: example.com（请使用相对路径或 https://gitee.com/api/v5 域下的完整 URL）"
 
         '401':
           description: 未登录或认证失败
