@@ -1,0 +1,179 @@
+openapi: 3.0.3
+info:
+  title: gitee api 命令 API 文档
+  description: |
+    gitee api 命令用于直接调用 Gitee API，类似 gh api 命令。
+
+    该命令是 Gitee API 的通用客户端，支持自定义 HTTP 方法、请求体、查询参数和请求头。
+  version: 1.0.0
+
+paths:
+  /cli/api:
+    post:
+      summary: 直接调用 Gitee API
+      description: |
+        执行对 Gitee API 的通用 HTTP 请求。
+        认证令牌会自动添加到请求中（通过 access_token 查询参数）。
+
+        安全限制：当传入完整 URL 时，必须与配置的 Gitee host 同源（同 scheme + host）。
+        若目标 URL 指向第三方域名，命令会立即返回错误且不附加 token，避免凭证外泄。
+      operationId: callGiteeAPI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - path
+              properties:
+                path:
+                  type: string
+                  description: |
+                    API 路径，可以是完整 URL 或相对路径（相对于 /api/v5）。
+                  example: "/user"
+                method:
+                  type: string
+                  description: HTTP 方法
+                  enum:
+                    - GET
+                    - POST
+                    - PUT
+                    - PATCH
+                    - DELETE
+                  default: "GET"
+                  example: "GET"
+                inputData:
+                  type: string
+                  description: JSON 格式的请求体数据
+                  example: '{"title":"Bug report","body":"Description"}'
+                inputFile:
+                  type: string
+                  description: 从文件读取请求体数据的文件路径
+                  example: "/path/to/data.json"
+                headers:
+                  type: array
+                  description: 自定义请求头（格式：'Key: Value'）
+                  items:
+                    type: string
+                  example:
+                    - "Accept: application/json"
+                    - "User-Agent: gitee-cli"
+                queryParams:
+                  type: array
+                  description: 查询参数（格式：'key=value'）
+                  items:
+                    type: string
+                  example:
+                    - "state=all"
+                    - "sort=updated"
+                rawOutput:
+                  type: boolean
+                  description: 输出原始响应（不格式化 JSON）
+                  default: false
+                  example: false
+
+      responses:
+        '200':
+          description: API 调用成功
+          content:
+            application/json:
+              schema:
+                type: object
+                description: API 响应内容（根据具体 API 而定）
+              example:
+                id: 12345
+                login: "username"
+                name: "User Name"
+
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidMethod:
+                  value:
+                    error: "不支持的 HTTP 方法: INVALID"
+                mutuallyExclusiveInput:
+                  value:
+                    error: "不能同时使用 --input 和 --input-file"
+                invalidQueryParam:
+                  value:
+                    error: "无效的查询参数格式: invalid_format (期望 'key=value')"
+                crossOriginRejected:
+                  value:
+                    error: "出于凭证安全考虑，拒绝向非 Gitee host 发送请求: example.com（请使用相对路径或 https://gitee.com/api/v5 域下的完整 URL）"
+
+        '401':
+          description: 未登录或认证失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                notLoggedIn:
+                  value:
+                    error: "未登录，请先运行 'gitee auth login' 进行认证"
+                invalidToken:
+                  value:
+                    error: "API 请求失败 (HTTP 401): 无效的访问令牌"
+
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "API 请求失败 (HTTP 404): 资源未找到"
+
+        '500':
+          description: 服务器错误或请求失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                networkError:
+                  value:
+                    error: "发送请求失败: connection refused"
+                serverError:
+                  value:
+                    error: "API 请求失败 (HTTP 500): 服务器内部错误"
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: 错误信息
+          example: "不支持的 HTTP 方法: INVALID"
+
+  examples:
+    GetCurrentUser:
+      summary: 获取当前用户信息
+      value:
+        path: "/user"
+        method: "GET"
+
+    CreateIssue:
+      summary: 创建 Issue
+      value:
+        path: "/repos/owner/repo/issues"
+        method: "POST"
+        inputData: '{"title":"Bug report","body":"Description"}'
+
+    ListRepositories:
+      summary: 列出用户仓库
+      value:
+        path: "/user/repos"
+        method: "GET"
+        queryParams:
+          - "state=all"
+          - "sort=updated"
