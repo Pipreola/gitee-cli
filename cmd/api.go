@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -106,7 +107,8 @@ type apiEnv struct {
 func defaultAPIEnv() apiEnv {
 	return apiEnv{
 		loadConfig: config.Load,
-		httpClient: &http.Client{},
+		// 与 pkg/api.Client 默认超时一致，避免无响应 endpoint 无限挂起。
+		httpClient: &http.Client{Timeout: 30 * time.Second},
 		out:        os.Stdout,
 	}
 }
@@ -142,6 +144,17 @@ func runAPI(ctx context.Context, opts apiOptions, env apiEnv) error {
 	if err != nil {
 		return fmt.Errorf("解析 URL 失败: %w", err)
 	}
+
+	// 凭证保护：仅在目标 URL 与配置 host 同源时附加 access_token，
+	// 防止用户传入外部 URL（如 https://example.com/foo）导致 Gitee 令牌泄漏到第三方域名。
+	sameOrigin, err := isSameOrigin(cfg.Host, parsedURL)
+	if err != nil {
+		return err
+	}
+	if !sameOrigin {
+		return fmt.Errorf("出于凭证安全考虑，拒绝向非 Gitee host 发送请求: %s（请使用相对路径或 %s 域下的完整 URL）", parsedURL.Host, cfg.Host)
+	}
+
 	query := parsedURL.Query()
 	query.Set("access_token", cfg.Token)
 
@@ -298,4 +311,26 @@ func buildAPIURL(host, path string) (string, error) {
 	// 否则，添加 /api/v5 前缀
 	path = strings.TrimLeft(path, "/")
 	return host + "/api/v5/" + path, nil
+}
+
+// isSameOrigin 检查 target URL 是否与配置的 Gitee host 同源（同 scheme + host）。
+// 用于在附加 access_token 之前做安全校验，避免凭证泄漏到第三方域名。
+// host 为空或解析失败时返回 error，由调用方决定如何处理。
+func isSameOrigin(configHost string, target *url.URL) (bool, error) {
+	hostStr := strings.TrimSpace(configHost)
+	if hostStr == "" {
+		return false, fmt.Errorf("配置 host 为空，无法进行同源校验")
+	}
+	if !strings.HasPrefix(hostStr, "http://") && !strings.HasPrefix(hostStr, "https://") {
+		hostStr = "https://" + hostStr
+	}
+	configURL, err := url.Parse(hostStr)
+	if err != nil {
+		return false, fmt.Errorf("解析配置 host 失败: %w", err)
+	}
+	if target.Host == "" {
+		// 没有 host 一般出现在解析失败或纯路径情况，buildAPIURL 之后不应出现
+		return false, fmt.Errorf("目标 URL 缺少 host: %s", target.String())
+	}
+	return strings.EqualFold(configURL.Scheme, target.Scheme) && strings.EqualFold(configURL.Host, target.Host), nil
 }

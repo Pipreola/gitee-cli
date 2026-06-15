@@ -153,3 +153,85 @@ func TestRunBrowsePRSuccess(t *testing.T) {
 	}
 }
 
+// TestRunBrowseDefaultHostStripsAPIPath 验证使用 config.DefaultHost (带 /api/v5)
+// 时，浏览器打开的 URL 不会带上 /api/v5 路径段。这是回归测试：保证 browse 不会
+// 误把 API base URL 当成 Web host。
+func TestRunBrowseDefaultHostStripsAPIPath(t *testing.T) {
+	out := &bytes.Buffer{}
+	opened := ""
+	env := browseEnv{
+		git: &fakeGitRunner{remoteURL: "https://gitee.com/owner/repo.git"},
+		loadConfig: func() (*config.Config, error) {
+			return &config.Config{Host: config.DefaultHost, Token: "tok"}, nil
+		},
+		openBrowser: func(url string) error {
+			opened = url
+			return nil
+		},
+		out: out,
+	}
+	err := runBrowse(context.Background(), browseOptions{}, env)
+	if err != nil {
+		t.Fatalf("runBrowse 返回错误: %v", err)
+	}
+	want := "https://gitee.com/owner/repo"
+	if opened != want {
+		t.Errorf("打开的 URL = %q, 期望 %q", opened, want)
+	}
+	if strings.Contains(opened, "/api/v5") {
+		t.Errorf("打开的 URL 不应包含 /api/v5，实际: %q", opened)
+	}
+}
+
+// TestRunBrowseIssueWithDefaultHost 验证 --issue 在默认 host 下也能拼出正确 Web URL。
+func TestRunBrowseIssueWithDefaultHost(t *testing.T) {
+	out := &bytes.Buffer{}
+	opened := ""
+	env := browseEnv{
+		git: &fakeGitRunner{remoteURL: "https://gitee.com/owner/repo.git"},
+		loadConfig: func() (*config.Config, error) {
+			return &config.Config{Host: config.DefaultHost, Token: "tok"}, nil
+		},
+		getIssue: func(ctx context.Context, host, token, owner, repo, number string) (*api.Issue, error) {
+			return &api.Issue{Number: "456"}, nil
+		},
+		openBrowser: func(url string) error {
+			opened = url
+			return nil
+		},
+		out: out,
+	}
+	err := runBrowse(context.Background(), browseOptions{issue: "456"}, env)
+	if err != nil {
+		t.Fatalf("runBrowse 返回错误: %v", err)
+	}
+	want := "https://gitee.com/owner/repo/issues/456"
+	if opened != want {
+		t.Errorf("打开的 URL = %q, 期望 %q", opened, want)
+	}
+}
+
+// TestApiHostToWebHost 验证 API host 到 Web host 的转换覆盖各类 host 形态。
+func TestApiHostToWebHost(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{"默认 host", "https://gitee.com/api/v5", "https://gitee.com"},
+		{"末尾带斜杠", "https://gitee.com/api/v5/", "https://gitee.com"},
+		{"无 /api/v5 后缀", "https://gitee.com", "https://gitee.com"},
+		{"自定义企业 host", "https://gitee.example.com/api/v5", "https://gitee.example.com"},
+		{"无协议前缀", "gitee.com/api/v5", "https://gitee.com"},
+		{"空字符串兜底", "", "https://gitee.com"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := apiHostToWebHost(tt.input)
+			if got != tt.expected {
+				t.Errorf("apiHostToWebHost(%q) = %q, 期望 %q", tt.input, got, tt.expected)
+			}
+		})
+	}
+}
+

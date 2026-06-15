@@ -135,8 +135,9 @@ func runBrowse(ctx context.Context, opts browseOptions, env browseEnv) error {
 		return fmt.Errorf("获取仓库信息失败: %w", err)
 	}
 
-	// 构造基础 URL
-	baseURL := fmt.Sprintf("https://%s/%s/%s", strings.TrimPrefix(cfg.Host, "https://"), owner, repoName)
+	// 从 API base URL 派生 Web base URL，再拼接仓库路径
+	webHost := apiHostToWebHost(cfg.Host)
+	baseURL := fmt.Sprintf("%s/%s/%s", webHost, owner, repoName)
 
 	var targetURL string
 
@@ -186,4 +187,22 @@ func runBrowse(ctx context.Context, opts browseOptions, env browseEnv) error {
 
 	fmt.Fprintf(env.out, "已在浏览器中打开 %s\n", targetURL)
 	return nil
+}
+
+// apiHostToWebHost 将 Gitee API base URL 转换为 Web 站点 base URL。
+// 例如 https://gitee.com/api/v5 -> https://gitee.com。
+// 同时确保结果带有协议前缀，并去掉末尾斜杠。
+func apiHostToWebHost(apiHost string) string {
+	host := strings.TrimSpace(apiHost)
+	if host == "" {
+		return "https://gitee.com"
+	}
+	// 补充协议前缀
+	if !strings.HasPrefix(host, "http://") && !strings.HasPrefix(host, "https://") {
+		host = "https://" + host
+	}
+	// 去掉末尾斜杠后再处理 /api/v5 后缀
+	host = strings.TrimRight(host, "/")
+	host = strings.TrimSuffix(host, "/api/v5")
+	return strings.TrimRight(host, "/")
 }
