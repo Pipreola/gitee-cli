@@ -291,7 +291,7 @@ go test ./... -cover
 
 ## API 文档
 
-接口文档位于 `docs/api/`，采用 OpenAPI 3.0 格式，当前包含：`user`、`pr`、`issue`、`repo`、`ci`。
+接口文档位于 `docs/api/`，采用 OpenAPI 3.0 格式，当前包含：`user`、`pr`、`issue`、`repo`、`ci`、`browse`、`api`。
 
 ## Claude / Multica Skill
 

@@ -291,7 +291,7 @@ go test ./... -cover
 
 ## API Docs
 
-OpenAPI 3.0 specs live in `docs/api/`: `user`, `pr`, `issue`, `repo`, and `ci`.
+OpenAPI 3.0 specs live in `docs/api/`: `user`, `pr`, `issue`, `repo`, `ci`, `browse`, and `api`.
 
 ## Claude / Multica Skill
 
