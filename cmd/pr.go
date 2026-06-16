@@ -35,6 +35,7 @@ func newPRCmd() *cobra.Command {
 	prCmd.AddCommand(newPRReopenCmd())
 	prCmd.AddCommand(newPRDiffCmd())
 	prCmd.AddCommand(newPREditCmd())
+	prCmd.AddCommand(newPRReadyCmd())
 	return prCmd
 }
 

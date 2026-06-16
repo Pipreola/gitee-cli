@@ -1,0 +1,385 @@
+openapi: 3.0.0
+info:
+  title: Gitee Search API
+  description: |
+    Gitee 搜索接口文档，供 `gitee search` 命令使用。
+    Gitee OpenAPI v5 仅提供仓库、Issue、用户三类搜索，不提供代码内容搜索。
+  version: 1.0.0
+  contact:
+    name: Gitee API
+    url: https://gitee.com/api/v5/swagger
+
+servers:
+  - url: https://gitee.com/api/v5
+    description: Gitee OpenAPI v5
+
+paths:
+  /search/repositories:
+    get:
+      summary: 搜索仓库
+      description: 按关键字搜索仓库，供 `gitee search repos` 使用。支持按所属空间、语言、是否含 fork 过滤与排序。
+      operationId: searchRepositories
+      tags:
+        - Search
+      security:
+        - access_token: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: 搜索关键字
+          schema:
+            type: string
+          example: "cli"
+        - name: access_token
+          in: query
+          required: false
+          description: 用户授权码
+          schema:
+            type: string
+        - name: owner
+          in: query
+          required: false
+          description: 筛选指定空间地址（企业、组织或个人的 path）的仓库
+          schema:
+            type: string
+          example: "oschina"
+        - name: fork
+          in: query
+          required: false
+          description: 是否搜索含 fork 的仓库，默认否
+          schema:
+            type: boolean
+            default: false
+        - name: language
+          in: query
+          required: false
+          description: 筛选指定语言的仓库
+          schema:
+            type: string
+          example: "Go"
+        - name: sort
+          in: query
+          required: false
+          description: 排序字段
+          schema:
+            type: string
+            enum: [last_push_at, stars_count, forks_count, watches_count]
+        - name: order
+          in: query
+          required: false
+          description: 排序顺序
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: page
+          in: query
+          required: false
+          description: 当前页码，从 1 开始
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          required: false
+          description: 每页数量，最大 100
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: 搜索成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Repository'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "401 Unauthorized"
+
+  /search/issues:
+    get:
+      summary: 搜索 Issue
+      description: 按关键字搜索 Issue，供 `gitee search issues` 使用。支持按仓库、标签、状态、创建者、负责人过滤与排序。
+      operationId: searchIssues
+      tags:
+        - Search
+      security:
+        - access_token: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: 搜索关键字
+          schema:
+            type: string
+          example: "memory leak"
+        - name: access_token
+          in: query
+          required: false
+          description: 用户授权码
+          schema:
+            type: string
+        - name: repo
+          in: query
+          required: false
+          description: 筛选指定仓库（path，如 owner/repo）的 issues
+          schema:
+            type: string
+          example: "oschina/git-osc"
+        - name: language
+          in: query
+          required: false
+          description: 筛选指定语言的 issues
+          schema:
+            type: string
+        - name: label
+          in: query
+          required: false
+          description: 筛选指定标签的 issues
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: 筛选指定状态的 issues
+          schema:
+            type: string
+            enum: [open, closed, rejected]
+        - name: author
+          in: query
+          required: false
+          description: 筛选指定创建者（username/login）的 issues
+          schema:
+            type: string
+        - name: assignee
+          in: query
+          required: false
+          description: 筛选指定负责人（username/login）的 issues
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: 排序字段，默认最佳匹配
+          schema:
+            type: string
+            enum: [created_at, last_push_at, notes_count]
+        - name: order
+          in: query
+          required: false
+          description: 排序顺序
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: page
+          in: query
+          required: false
+          description: 当前页码，从 1 开始
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          required: false
+          description: 每页数量，最大 100
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: 搜索成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Issue'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "401 Unauthorized"
+
+  /search/users:
+    get:
+      summary: 搜索用户
+      description: 按关键字搜索 Gitee 用户，供 `gitee search users` 使用。
+      operationId: searchUsers
+      tags:
+        - Search
+      security:
+        - access_token: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: 搜索关键字
+          schema:
+            type: string
+          example: "zhang"
+        - name: access_token
+          in: query
+          required: false
+          description: 用户授权码
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: 排序字段，默认最佳匹配
+          schema:
+            type: string
+            enum: [joined_at]
+        - name: order
+          in: query
+          required: false
+          description: 排序顺序
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: page
+          in: query
+          required: false
+          description: 当前页码，从 1 开始
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          required: false
+          description: 每页数量，最大 100
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: 搜索成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "401 Unauthorized"
+
+components:
+  securitySchemes:
+    access_token:
+      type: apiKey
+      in: query
+      name: access_token
+      description: Gitee 私人令牌（personal access token），通过 query 参数传递
+
+  schemas:
+    Repository:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        full_name:
+          type: string
+          description: 仓库全名（owner/repo）
+          example: "oschina/cli"
+        human_name:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        private:
+          type: boolean
+        fork:
+          type: boolean
+        html_url:
+          type: string
+        language:
+          type: string
+          example: "Go"
+        stargazers_count:
+          type: integer
+          format: int64
+        forks_count:
+          type: integer
+          format: int64
+        watchers_count:
+          type: integer
+          format: int64
+        default_branch:
+          type: string
+
+    Issue:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: string
+          description: Issue 编号（可能含字母）
+        state:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+        repository:
+          $ref: '#/components/schemas/Repository'
+          description: 关联的仓库（搜索接口返回，用于跨仓库展示来源）
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        login:
+          type: string
+          example: "zhangsan"
+        name:
+          type: string
+          example: "张三"
+        avatar_url:
+          type: string
+        html_url:
+          type: string
+          example: "https://gitee.com/zhangsan"
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          description: 错误信息
