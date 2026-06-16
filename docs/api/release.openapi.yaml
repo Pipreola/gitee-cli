@@ -1,0 +1,508 @@
+openapi: 3.0.0
+info:
+  title: Gitee Release API
+  description: Gitee 仓库发行版（Release）的查询、创建与删除接口文档
+  version: 1.0.0
+  contact:
+    name: Gitee API
+    url: https://gitee.com/api/v5/swagger
+
+servers:
+  - url: https://gitee.com/api/v5
+    description: Gitee OpenAPI v5
+
+paths:
+  /repos/{owner}/{repo}/releases:
+    get:
+      summary: 列出仓库发行版
+      description: 分页查询指定仓库的发行版列表，支持按时间方向排序。Gitee 默认按创建时间倒序返回。
+      operationId: listReleases
+      tags:
+        - Release
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: 仓库所属空间地址（path）
+          schema:
+            type: string
+          example: "pipreola"
+        - name: repo
+          in: path
+          required: true
+          description: 仓库路径（path）
+          schema:
+            type: string
+          example: "gitee-cli"
+        - name: access_token
+          in: query
+          required: true
+          description: 用户授权码
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          description: 页码（从 1 开始）
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          example: 1
+        - name: per_page
+          in: query
+          required: false
+          description: 每页返回的发行版数量
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          example: 30
+        - name: direction
+          in: query
+          required: false
+          description: 排序方向
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: 成功返回发行版列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Release'
+              example:
+                - id: 1001
+                  tag_name: "v1.0.0"
+                  target_commitish: "master"
+                  prerelease: false
+                  name: "首发版本"
+                  body: "## 功能\n- 初始化项目"
+                  author:
+                    id: 1
+                    login: "alice"
+                    name: "Alice"
+                  assets: []
+                  created_at: "2024-01-01T10:00:00+08:00"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: 创建发行版
+      description: |
+        在指定仓库下创建一个发行版。需要 token 拥有写入权限。
+
+        - 当 `tag_name` 已存在时，`target_commitish` 字段会被服务端忽略；
+        - 当 `tag_name` 不存在时，必须通过 `target_commitish` 指定 tag 关联的分支或 commit；
+        - 字段 `tag_name` / `name` / `body` / `target_commitish` 均为必填，与 Gitee v5 文档一致。
+      operationId: createRelease
+      tags:
+        - Release
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "pipreola"
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "gitee-cli"
+        - name: access_token
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tag_name
+                - name
+                - body
+                - target_commitish
+              properties:
+                tag_name:
+                  type: string
+                  description: 发行版关联的 tag 名称
+                  example: "v1.0.0"
+                name:
+                  type: string
+                  description: 发行版标题
+                  example: "v1.0.0 首发"
+                body:
+                  type: string
+                  description: 发行版说明，支持 Markdown
+                  example: "## 功能\n- 初始化项目"
+                target_commitish:
+                  type: string
+                  description: tag 创建时关联的分支或 commit SHA（tag 已存在时被忽略）
+                  example: "master"
+                prerelease:
+                  type: boolean
+                  description: 是否为预发布版本
+                  default: false
+                  example: false
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: 参数校验失败（如 tag 已绑定其它发行版）
+
+  /repos/{owner}/{repo}/releases/{id}:
+    get:
+      summary: 获取发行版详情
+      operationId: getRelease
+      tags:
+        - Release
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          description: 发行版 ID
+          schema:
+            type: integer
+            format: int64
+          example: 1001
+        - name: access_token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功返回发行版详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: 更新发行版
+      description: |
+        部分更新发行版信息，仅传入需要修改的字段。Gitee v5 已知支持的字段：
+        `tag_name` / `name` / `body` / `prerelease`。
+
+        变更通知：本接口在 CLI 当前版本未直接暴露为子命令，但 SDK 层 `EditRelease`
+        已实现，便于后续扩展 `gitee release edit`。
+      operationId: editRelease
+      tags:
+        - Release
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: access_token
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                tag_name:
+                  type: string
+                  example: "v1.0.1"
+                name:
+                  type: string
+                  example: "v1.0.1 修复版"
+                body:
+                  type: string
+                  example: "修复了若干 bug"
+                prerelease:
+                  type: boolean
+                  example: false
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: 删除发行版
+      description: 删除指定 ID 的发行版。该操作不会同步移除关联的 Git tag。
+      operationId: deleteRelease
+      tags:
+        - Release
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: access_token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 删除成功
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /repos/{owner}/{repo}/releases/latest:
+    get:
+      summary: 获取最新发行版
+      operationId: getLatestRelease
+      tags:
+        - Release
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: access_token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '404':
+          description: 当前仓库没有任何发行版
+
+  /repos/{owner}/{repo}/releases/tags/{tag}:
+    get:
+      summary: 通过 tag 获取发行版
+      operationId: getReleaseByTag
+      tags:
+        - Release
+      security:
+        - access_token: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: tag
+          in: path
+          required: true
+          description: tag 名称
+          schema:
+            type: string
+          example: "v1.0.0"
+        - name: access_token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    access_token:
+      type: apiKey
+      in: query
+      name: access_token
+      description: Gitee v5 访问令牌（OAuth2 access_token）
+
+  schemas:
+    Release:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 发行版唯一标识
+          example: 1001
+        tag_name:
+          type: string
+          description: 关联的 Git tag 名称
+          example: "v1.0.0"
+        target_commitish:
+          type: string
+          description: tag 关联的分支或 commit SHA
+          example: "master"
+        prerelease:
+          type: boolean
+          description: 是否为预发布版本
+          example: false
+        name:
+          type: string
+          description: 发行版标题
+          example: "v1.0.0 首发"
+        body:
+          type: string
+          description: 发行版说明（Markdown）
+          example: "## 功能\n- 初始化项目"
+        author:
+          $ref: '#/components/schemas/User'
+        assets:
+          type: array
+          description: 发行版附件列表
+          items:
+            $ref: '#/components/schemas/ReleaseAsset'
+        created_at:
+          type: string
+          format: date-time
+          description: 创建时间
+          example: "2024-01-01T10:00:00+08:00"
+
+    ReleaseAsset:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 附件文件名
+          example: "release-v1.0.0.tar.gz"
+        browser_download_url:
+          type: string
+          format: uri
+          description: 浏览器可直接下载的链接
+          example: "https://gitee.com/pipreola/gitee-cli/attach_files/.../download"
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        login:
+          type: string
+          example: "alice"
+        name:
+          type: string
+          example: "Alice"
+        avatar_url:
+          type: string
+          format: uri
+        html_url:
+          type: string
+          format: uri
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "release not found"
+
+  responses:
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: 未授权（access_token 缺失或失效）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
